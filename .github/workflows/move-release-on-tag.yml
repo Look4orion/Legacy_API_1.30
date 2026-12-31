@@ -1,0 +1,36 @@
+# Copy to .github/workflows/move-release-on-tag.yml in each mod repository.
+#
+# The support bot reads a mod's `release` branch as the version server owners run. A tag is
+# pushed only after the Workshop upload, so a pushed tag moves `release` to the tagged commit.
+# It only ever moves forward: an older tag pushed later leaves `release` where it is.
+name: Move release to the pushed tag
+
+on:
+  push:
+    tags: ["*"]
+
+permissions:
+  contents: write
+
+jobs:
+  move:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Point release at the tagged commit
+        run: |
+          commit="$(git rev-parse HEAD)"
+          if git fetch origin refs/heads/release:refs/remotes/origin/release 2>/dev/null; then
+            current="$(git rev-parse origin/release)"
+            if [ "$current" = "$commit" ]; then
+              echo "release is already at $GITHUB_REF_NAME"
+              exit 0
+            fi
+            if ! git merge-base --is-ancestor "$current" "$commit"; then
+              echo "::warning::$GITHUB_REF_NAME is not ahead of release; release stays where it is"
+              exit 0
+            fi
+          fi
+          git push origin "$commit:refs/heads/release"
